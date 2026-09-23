@@ -735,3 +735,24 @@ end
     @test prob[y] == 3.0
     @test prob[z] == 3.0
 end
+
+@testset "Torn graph drops equations that are neither solved nor emitted" begin
+    # `sum(u) ~ 1.0` only involves inputs, so it is parameter-only after
+    # `inputs_to_parameters!` and is never emitted as a system equation.
+    @variables u(t)[1:4] y(t)[1:4] n(t)[1:4] a(t)
+    eqs = [
+        sum(u) ~ 1.0
+        sum(y) ~ 1.0
+        [y[i] ~ u[i] for i in 1:3]...
+        [D(n[i]) ~ y[i] for i in 1:4]...
+        0 ~ a^2 - n[1]
+    ]
+    @named sys = System(eqs, t)
+    sys = mtkcompile(sys; inputs = collect(u))
+    structure = MTKBase.get_tearing_state(sys).structure
+    @test length(equations(sys)) == 5
+    @test BipartiteGraphs.nsrcs(structure.graph) == length(equations(sys))
+    @test BipartiteGraphs.nsrcs(structure.solvable_graph) == length(equations(sys))
+    @test length(structure.eq_to_diff) == length(equations(sys))
+    @test size(MTKBase.W_sparsity(sys)) == (5, 5)
+end

@@ -1365,8 +1365,12 @@ Eliminate the solved variables and equations from the graph and permute the
 graph's vertices to account for the new variable/equation ordering.
 """
 function reorder_vars!(state::TearingState, var_eq_matching, var_sccs, eq_ordering,
-        var_ordering, nsolved_eq, nsolved_var)
+        var_ordering)
     (; solvable_graph, var_to_diff, eq_to_diff, graph) = state.structure
+    # Size the contracted graph by what is kept, not by what was solved: an equation can be
+    # neither solved nor emitted (e.g. one left parameter-only by `inputs_to_parameters!`).
+    nelim_eq = nsrcs(graph) - length(eq_ordering)
+    nelim_var = ndsts(graph) - length(var_ordering)
 
     eqsperm = zeros(Int, nsrcs(graph))
     for (i, v) in enumerate(eq_ordering)
@@ -1380,9 +1384,9 @@ function reorder_vars!(state::TearingState, var_eq_matching, var_sccs, eq_orderi
     # Contract the vertices in the structure graph to make the structure match
     # the new reality of the system we've just created.
     new_graph = StateSelection.contract_variables(graph, var_eq_matching, varsperm, eqsperm,
-        nsolved_eq, nsolved_var)
+        nelim_eq, nelim_var)
     new_solvable_graph = StateSelection.contract_variables(solvable_graph, var_eq_matching, varsperm, eqsperm,
-        nsolved_eq, nsolved_var)
+        nelim_eq, nelim_var)
 
     new_var_to_diff = complete(StateSelection.DiffGraph(length(var_ordering)))
     for (v, d) in enumerate(var_to_diff)
@@ -1643,7 +1647,7 @@ function (alg::DefaultReassembleAlgorithm)(state::TearingState,
             var_sccs, extra_eqs_vars, iv, D; simplify, inline_linear_sccs,
             analytical_linear_scc_limit, allow_symbolic, allow_parameter)
         state = reorder_vars!(
-            state, var_eq_matching, var_sccs, eq_ordering, var_ordering, nelim_eq, nelim_var)
+            state, var_eq_matching, var_sccs, eq_ordering, var_ordering)
         # var_eq_matching and full_var_eq_matching are now invalidated
 
         sys = update_simplified_system!(state, neweqs, solved_eqs, dummy_sub, var_sccs,
@@ -1660,7 +1664,7 @@ function (alg::DefaultReassembleAlgorithm)(state::TearingState,
                 var_sccs, extra_eqs_vars, iv, D; simplify, inline_linear_sccs,
                 analytical_linear_scc_limit)
         state = reorder_vars!(
-            state, var_eq_matching, var_sccs, eq_ordering, var_ordering, nelim_eq, nelim_var)
+            state, var_eq_matching, var_sccs, eq_ordering, var_ordering)
         # var_eq_matching and full_var_eq_matching are now invalidated
 
         sys = update_simplified_system!(state, neweqs, solved_eqs, dummy_sub, var_sccs,
